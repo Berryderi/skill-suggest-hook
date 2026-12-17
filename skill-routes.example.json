@@ -1,0 +1,88 @@
+{
+  "_comment": "Prompt -> skill routing for skill-picker.cjs. Copy this file to skill-routes.json and edit it. Patterns are case-insensitive JS regexes tested against the prompt. Lower priority number = suggested first (1 = process skills, 2 = reference skills). Write a word boundary as \\\\b in this file: a single \\b is a JSON backspace and never matches. Run: node check.cjs",
+  "maxSkills": 4,
+  "minPromptChars": 15,
+  "routes": [
+    {
+      "id": "debugging",
+      "priority": 1,
+      "why": "bug or failing test",
+      "skills": ["superpowers:systematic-debugging"],
+      "patterns": [
+        "\\b(bug|crash(es|ed|ing)?|exception|stack ?trace|regression)\\b",
+        "\\b(tests?|build|ci)\\b.{0,20}\\b(fail(s|ed|ing)?|broken|red)\\b",
+        "\\bnot working\\b"
+      ]
+    },
+    {
+      "id": "new-feature",
+      "priority": 1,
+      "why": "new feature or behaviour change",
+      "skills": ["superpowers:brainstorming"],
+      "patterns": [
+        "\\b(add|build|create|design|implement)\\b.{0,30}\\b(feature|page|screen|endpoint|command|option)\\b",
+        "\\bi want to (add|build|make|create)\\b"
+      ]
+    },
+    {
+      "id": "write-tests",
+      "priority": 1,
+      "why": "implementing code that needs tests",
+      "skills": ["superpowers:test-driven-development"],
+      "patterns": [
+        "\\b(implement|write|refactor|fix)\\b.{0,30}\\b(function|class|module|parser|validator)\\b",
+        "\\btest[- ]driven\\b|\\btdd\\b"
+      ]
+    },
+    {
+      "id": "finish-claim",
+      "priority": 1,
+      "why": "about to claim work is done",
+      "skills": ["superpowers:verification-before-completion"],
+      "patterns": [
+        "\\b(ready to merge|open (a|the) pr|is (it|this) done|wrap (it )?up|ship it)\\b"
+      ]
+    },
+    {
+      "id": "documents",
+      "priority": 2,
+      "why": "office or PDF document",
+      "skills": ["pdf", "docx", "xlsx", "pptx"],
+      "patterns": [
+        "\\b(pdf|docx?|word document)\\b",
+        "\\b(spreadsheet|xlsx|excel)\\b",
+        "\\b(slide ?deck|powerpoint|pptx)\\b"
+      ]
+    },
+    {
+      "id": "web-ui",
+      "priority": 2,
+      "why": "front-end interface work",
+      "skills": ["frontend-design"],
+      "patterns": [
+        "\\b(landing page|front-?end|ui|layout|css|restyle)\\b.{0,30}\\b(design|look|style|polish|ugly|generic)\\b",
+        "\\bmake (it|the page|the site) look (better|nicer|modern)\\b"
+      ]
+    },
+    {
+      "id": "browser-testing",
+      "priority": 2,
+      "why": "testing a local web app in a browser",
+      "skills": ["webapp-testing"],
+      "patterns": [
+        "\\b(playwright|headless browser|browser test|e2e test)\\b",
+        "\\bclick through\\b.{0,30}\\b(app|site|page)\\b"
+      ]
+    },
+    {
+      "id": "mcp-or-skill-authoring",
+      "priority": 2,
+      "why": "building an MCP server or a skill",
+      "skills": ["mcp-builder", "skill-creator"],
+      "patterns": [
+        "\\bmcp server\\b",
+        "\\b(write|create|build|author)\\b.{0,20}\\bskills?\\b"
+      ]
+    }
+  ]
+}
