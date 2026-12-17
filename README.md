@@ -1,9 +1,9 @@
-# skill-picker
+# skill-suggest-hook
 
 A small hook for [Claude Code](https://claude.com/claude-code). On every prompt it checks a table of keyword patterns you wrote
 and, when one matches, adds one line telling Claude which of your installed skills look relevant. Plain Node, no dependencies.
 
-> Skill picker: this prompt looks relevant to: superpowers:systematic-debugging (bug or failing test). Before acting, load each with the Skill tool unless it is already loaded this session or clearly does not fit the task.
+> Skill suggestion: this prompt looks relevant to: superpowers:systematic-debugging (bug or failing test). Before acting, load each with the Skill tool unless it is already loaded this session or clearly does not fit the task.
 
 ## Why
 
@@ -23,10 +23,10 @@ It does not replace Claude's own judgement. It adds a nudge when your own rules 
 
 Needs Node 18 or newer.
 
-1. Copy this folder anywhere, for example `~/tools/skill-picker`.
-2. Make your routes file: copy `skill-routes.example.json` to `skill-routes.json` (next to `skill-picker.cjs`) and edit it.
+1. Copy this folder anywhere, for example `~/tools/skill-suggest-hook`.
+2. Make your routes file: copy `skill-routes.example.json` to `skill-routes.json` (next to `skill-suggest-hook.cjs`) and edit it.
    `skill-routes.json` is in `.gitignore`: the committed file is the example, and your own table stays yours.
-   To keep the routes file somewhere else, set the environment variable `SKILL_PICKER_ROUTES` to its path.
+   To keep the routes file somewhere else, set the environment variable `SKILL_SUGGEST_ROUTES` to its path.
 3. Check it: `node check.cjs`
 4. Add a `UserPromptSubmit` hook to `~/.claude/settings.json` (every project) or to `.claude/settings.json` inside one project.
    If the file already has a `hooks` section, add the entry to its `UserPromptSubmit` list instead of replacing it.
@@ -39,7 +39,7 @@ macOS and Linux:
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"/path/to/skill-picker/skill-picker.cjs\"", "timeout": 5 }
+          { "type": "command", "command": "node \"/path/to/skill-suggest-hook/skill-suggest-hook.cjs\"", "timeout": 5 }
         ]
       }
     ]
@@ -55,7 +55,7 @@ Windows (forward slashes work in the path):
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"C:/path/to/skill-picker/skill-picker.cjs\"", "timeout": 5 }
+          { "type": "command", "command": "node \"C:/path/to/skill-suggest-hook/skill-suggest-hook.cjs\"", "timeout": 5 }
         ]
       }
     ]
@@ -63,7 +63,7 @@ Windows (forward slashes work in the path):
 }
 ```
 
-Start a new Claude Code session. Try a prompt your routes should match; with `SKILL_PICKER_DEBUG=1` set, each decision is logged (see below).
+Start a new Claude Code session. Try a prompt your routes should match; with `SKILL_SUGGEST_DEBUG=1` set, each decision is logged (see below).
 
 ## Editing routes
 
@@ -80,20 +80,20 @@ Each route has an `id`, a `priority`, a `why` (shown to Claude), a list of `skil
 
 ## Debug
 
-Set `SKILL_PICKER_DEBUG=1` in the environment that starts Claude Code. Each decision is appended as a JSON line to
-`debug.log` inside the hook's state folder: a folder named `claude-skill-picker` (with your user id added on macOS and Linux) in the system temp directory.
+Set `SKILL_SUGGEST_DEBUG=1` in the environment that starts Claude Code. Each decision is appended as a JSON line to
+`debug.log` inside the hook's state folder: a folder named `skill-suggest-hook` (with your user id added on macOS and Linux) in the system temp directory.
 
 ## Tests
 
 ```
-node --test test/picker.test.cjs test/check.test.cjs
+node --test test/hook.test.cjs test/check.test.cjs
 ```
 
 Pass the files, not the folder: the directory form fails on Windows with Node 25.
 
 ## Uninstall
 
-Remove the `UserPromptSubmit` entry that points at `skill-picker.cjs` from your settings file, then delete the folder.
+Remove the `UserPromptSubmit` entry that points at `skill-suggest-hook.cjs` from your settings file, then delete the folder.
 Session state in the temp directory is pruned after 7 days; delete the state folder by hand if you want it gone sooner.
 
 ## Limits
@@ -112,7 +112,7 @@ Session state in the temp directory is pruned after 7 days; delete the state fol
 
 | File | What |
 |---|---|
-| `skill-picker.cjs` | the hook |
+| `skill-suggest-hook.cjs` | the hook |
 | `skill-routes.example.json` | an example routes table to copy |
 | `check.cjs` | validates a routes file |
 | `test/` | tests for both, using invented prompts |

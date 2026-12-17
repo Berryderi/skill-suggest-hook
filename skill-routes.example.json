@@ -1,5 +1,5 @@
 {
-  "_comment": "Prompt -> skill routing for skill-picker.cjs. Copy this file to skill-routes.json and edit it. Patterns are case-insensitive JS regexes tested against the prompt. Lower priority number = suggested first (1 = process skills, 2 = reference skills). Write a word boundary as \\\\b in this file: a single \\b is a JSON backspace and never matches. Run: node check.cjs",
+  "_comment": "Prompt -> skill routing for skill-suggest-hook.cjs. Copy this file to skill-routes.json and edit it. Patterns are case-insensitive JS regexes tested against the prompt. Lower priority number = suggested first (1 = process skills, 2 = reference skills). Write a word boundary as \\\\b in this file: a single \\b is a JSON backspace and never matches. Run: node check.cjs",
   "maxSkills": 4,
   "minPromptChars": 15,
   "routes": [

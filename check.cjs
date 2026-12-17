@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Validates a skill-picker routes file.
-// Usage: node check.cjs [routes-file]     (default: SKILL_PICKER_ROUTES, else skill-routes.json next to this script)
+// Validates a skill-suggest-hook routes file.
+// Usage: node check.cjs [routes-file]     (default: SKILL_SUGGEST_ROUTES, else skill-routes.json next to this script)
 // Errors (exit 1): bad JSON, missing fields, a regex that does not compile, a "\b" that JSON turned into a backspace.
 // Warnings (exit 0): a skill name that is not found in your skill folders. A warning is only a hint:
 // skills can live in places this script does not look.
@@ -89,7 +89,7 @@ function missingSkills(skills, roots) {
 }
 
 function main() {
-  const file = process.argv[2] || process.env.SKILL_PICKER_ROUTES || path.join(__dirname, 'skill-routes.json');
+  const file = process.argv[2] || process.env.SKILL_SUGGEST_ROUTES || path.join(__dirname, 'skill-routes.json');
   let cfg;
   try {
     cfg = JSON.parse(fs.readFileSync(file, 'utf8'));

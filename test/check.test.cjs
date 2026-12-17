@@ -51,7 +51,7 @@ test('missing or wrong fields are errors', () => {
 });
 
 test('skills are found in flat skill folders and in plugin skill folders', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-picker-home-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-suggest-hook-home-'));
   fs.mkdirSync(path.join(home, 'skills', 'alpha'), { recursive: true });
   fs.mkdirSync(path.join(home, 'project', 'skills', 'beta'), { recursive: true });
   fs.mkdirSync(path.join(home, 'plugins', 'acme', 'skills', 'gamma'), { recursive: true });
@@ -62,7 +62,7 @@ test('skills are found in flat skill folders and in plugin skill folders', () =>
 });
 
 test('the command exits 1 on errors, and 0 with only a warning for a missing skill', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-picker-check-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-suggest-hook-check-'));
   const badFile = path.join(dir, 'bad.json');
   const c = good();
   c.routes[0].patterns = ['(unclosed'];

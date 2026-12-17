@@ -1,13 +1,13 @@
-// Run: node --test test/picker.test.cjs   (pass the file: the directory form fails on Windows with Node 25)
+// Run: node --test test/hook.test.cjs   (pass the file: the directory form fails on Windows with Node 25)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { route, loadConfig, message } = require('../skill-picker.cjs');
+const { route, loadConfig, message } = require('../skill-suggest-hook.cjs');
 
-const SCRIPT = path.join(__dirname, '..', 'skill-picker.cjs');
+const SCRIPT = path.join(__dirname, '..', 'skill-suggest-hook.cjs');
 const EXAMPLE = path.join(__dirname, '..', 'skill-routes.example.json');
 
 // A small invented table with made-up skill names, so the tests do not depend on anything installed.
@@ -22,8 +22,8 @@ const TABLE = {
 };
 
 // The hook keeps its state in a per-user folder: the uid is in the name on macOS and Linux.
-const STATE_NAME = typeof process.getuid === 'function' ? `claude-skill-picker-${process.getuid()}` : 'claude-skill-picker';
-function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'skill-picker-test-')); }
+const STATE_NAME = typeof process.getuid === 'function' ? `skill-suggest-hook-${process.getuid()}` : 'skill-suggest-hook';
+function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'skill-suggest-hook-test-')); }
 function writeRoutes(dir, table = TABLE) {
   const file = path.join(dir, 'routes.json');
   fs.writeFileSync(file, JSON.stringify(table));
@@ -31,9 +31,9 @@ function writeRoutes(dir, table = TABLE) {
 }
 // Runs the real script with its own temp dir, so tests never touch real session state.
 function run(input, { routes, tmp, debug } = {}) {
-  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, SKILL_PICKER_ROUTES: routes || '' };
-  delete env.SKILL_PICKER_DEBUG;
-  if (debug) env.SKILL_PICKER_DEBUG = '1';
+  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, SKILL_SUGGEST_ROUTES: routes || '' };
+  delete env.SKILL_SUGGEST_DEBUG;
+  if (debug) env.SKILL_SUGGEST_DEBUG = '1';
   return spawnSync(process.execPath, [SCRIPT], { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8' });
 }
 const cfg = (() => { const d = tmpDir(); return loadConfig(writeRoutes(d)); })();
@@ -124,7 +124,7 @@ test('a missing or broken routes file exits 0 with no output', () => {
   assert.strictEqual(r.stdout, '');
 });
 
-test('SKILL_PICKER_ROUTES points the hook at another routes file', () => {
+test('SKILL_SUGGEST_ROUTES points the hook at another routes file', () => {
   const tmp = tmpDir();
   const other = writeRoutes(tmp, { maxSkills: 1, minPromptChars: 5, routes: [{ id: 'x', priority: 1, why: 'custom', skills: ['custom-skill'], patterns: ['\\bwidget\\b'] }] });
   const r = run({ session_id: 'env', prompt: 'fix the widget please' }, { routes: other, tmp });
@@ -139,7 +139,7 @@ test('JSON "\\b" is a backspace and never matches; "\\\\b" is a word boundary', 
   assert.strictEqual(new RegExp(good, 'i').test('say abc now'), true);
 });
 
-test('the debug log is written only when SKILL_PICKER_DEBUG=1', () => {
+test('the debug log is written only when SKILL_SUGGEST_DEBUG=1', () => {
   const tmp = tmpDir();
   const routes = writeRoutes(tmp);
   const input = { session_id: 'dbg', prompt: 'is my sourdough starter ready to bake' };

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// skill-picker: a UserPromptSubmit hook for Claude Code that names the skills relevant to a prompt,
+// skill-suggest-hook: a UserPromptSubmit hook for Claude Code that names the skills relevant to a prompt,
 // so Claude loads them even when you forget to ask. A keyword table is deterministic and testable;
 // Claude's own judgement from skill descriptions can miss a skill.
 //
@@ -8,8 +8,8 @@
 // Each skill is suggested at most once per session: loaded skill text stays in the conversation,
 // so repeating the suggestion would only add noise. Never blocks a prompt: any error exits 0 silently.
 //
-// Routes file: skill-routes.json next to this script, or the path in SKILL_PICKER_ROUTES.
-// Debug: set SKILL_PICKER_DEBUG=1 to append JSON lines to <tmp>/claude-skill-picker/debug.log.
+// Routes file: skill-routes.json next to this script, or the path in SKILL_SUGGEST_ROUTES.
+// Debug: set SKILL_SUGGEST_DEBUG=1 to append JSON lines to <tmp>/skill-suggest-hook/debug.log.
 // Disable: remove the UserPromptSubmit entry that points here from your Claude Code settings.
 
 const fs = require('node:fs');
@@ -19,12 +19,12 @@ const path = require('node:path');
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // session state older than a week is pruned
 
 function routesFile() {
-  return process.env.SKILL_PICKER_ROUTES || path.join(__dirname, 'skill-routes.json');
+  return process.env.SKILL_SUGGEST_ROUTES || path.join(__dirname, 'skill-routes.json');
 }
 // Per-user folder (the uid is in the name on macOS/Linux), so another user of a shared temp dir cannot pre-create it.
 const UID = typeof process.getuid === 'function' ? process.getuid() : null;
 function stateDir() {
-  return path.join(os.tmpdir(), UID === null ? 'claude-skill-picker' : `claude-skill-picker-${UID}`);
+  return path.join(os.tmpdir(), UID === null ? 'skill-suggest-hook' : `skill-suggest-hook-${UID}`);
 }
 // Creates the folder private to this user and refuses one that is a symlink or owned by someone else.
 function safeStateDir() {
@@ -60,7 +60,7 @@ function route(prompt, cfg, already = new Set()) {
 
 function message(picks) {
   const list = picks.map((p) => `${p.skill} (${p.why})`).join('; ');
-  return `Skill picker: this prompt looks relevant to: ${list}. Before acting, load each with the Skill tool unless it is already loaded this session or clearly does not fit the task.`;
+  return `Skill suggestion: this prompt looks relevant to: ${list}. Before acting, load each with the Skill tool unless it is already loaded this session or clearly does not fit the task.`;
 }
 
 function statePath(sessionId) {
@@ -83,7 +83,7 @@ function writeState(sessionId, skills) {
   }
 }
 function debug(event) {
-  if (process.env.SKILL_PICKER_DEBUG !== '1') return;
+  if (process.env.SKILL_SUGGEST_DEBUG !== '1') return;
   const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
   const fd = fs.openSync(path.join(safeStateDir(), 'debug.log'), flags, 0o600);
   try { fs.writeSync(fd, JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n'); } finally { fs.closeSync(fd); }

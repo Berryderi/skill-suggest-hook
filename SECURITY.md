@@ -10,14 +10,14 @@ Include what you did, what you expected, and what happened. Do not include real 
 
 **Reads**
 - The hook JSON that Claude Code sends on stdin (the prompt text and the session id).
-- Its routes file: `skill-routes.json` next to the script, or the file named by `SKILL_PICKER_ROUTES`.
+- Its routes file: `skill-routes.json` next to the script, or the file named by `SKILL_SUGGEST_ROUTES`.
 - Its own session-state file in the temp-directory state folder.
 
 **Writes**
 - One small JSON file per session (the skill names already suggested) in the state folder, and only there.
   The folder is private to your user (`0700` on macOS and Linux, with your user id in its name). The hook refuses a state folder that is a symlink or owned by someone else.
   Files older than 7 days are removed from that folder.
-- With `SKILL_PICKER_DEBUG=1` only: a `debug.log` in the same folder with the session id, the matched skill names and any error text. It does not log the prompt on purpose, but an error message about malformed input can quote a few characters of what the hook received, so treat the log as private.
+- With `SKILL_SUGGEST_DEBUG=1` only: a `debug.log` in the same folder with the session id, the matched skill names and any error text. It does not log the prompt on purpose, but an error message about malformed input can quote a few characters of what the hook received, so treat the log as private.
 - One line of text to stdout, which Claude Code adds to the context.
 
 **Never does**
