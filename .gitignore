@@ -1,0 +1,4 @@
+node_modules/
+*.log
+# Your own routes table. The committed file is skill-routes.example.json.
+skill-routes.json
