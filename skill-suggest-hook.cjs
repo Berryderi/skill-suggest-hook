@@ -79,7 +79,7 @@ function writeState(sessionId, skills) {
   fs.renameSync(tmp, statePath(sessionId));
   for (const f of fs.readdirSync(dir)) {
     const p = path.join(dir, f);
-    if (f.endsWith('.json') && Date.now() - fs.lstatSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
+    if ((f.endsWith('.json') || f.endsWith('.tmp')) && Date.now() - fs.lstatSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
   }
 }
 function debug(event) {

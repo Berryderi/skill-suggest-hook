@@ -23,7 +23,10 @@ const TABLE = {
 
 // The hook keeps its state in a per-user folder: the uid is in the name on macOS and Linux.
 const STATE_NAME = typeof process.getuid === 'function' ? `skill-suggest-hook-${process.getuid()}` : 'skill-suggest-hook';
-function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'skill-suggest-hook-test-')); }
+const made = [];
+process.on('exit', () => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
+function mk(prefix) { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); made.push(d); return d; }
+function tmpDir() { return mk('skill-suggest-hook-test-'); }
 function writeRoutes(dir, table = TABLE) {
   const file = path.join(dir, 'routes.json');
   fs.writeFileSync(file, JSON.stringify(table));

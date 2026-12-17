@@ -17,7 +17,7 @@ It does not replace Claude's own judgement. It adds a nudge when your own rules 
 - Names up to `maxSkills` skills, lowest `priority` number first, in file order within a priority.
 - Suggests each skill at most once per session, because loaded skill text stays in the conversation and repeating it would only add noise.
 - Skips prompts that start with `/` and prompts shorter than `minPromptChars`.
-- Never blocks a prompt: any error exits 0 with no output.
+- Never blocks a prompt on an error: any error exits 0 with no output (a pathological regex can still stall it until the hook timeout, see Limits).
 
 ## Install
 
@@ -111,13 +111,13 @@ First thing to try instead: Claude Code's own skill frontmatter (`description`, 
 Existing hooks that do something similar:
 
 - [diet103/claude-code-infrastructure-showcase](https://github.com/diet103/claude-code-infrastructure-showcase): the best-known one. A `UserPromptSubmit` hook reads `skill-rules.json`, with optional AI classification and skill enforcement.
-- [hussi9/skill-router](https://github.com/hussi9/skill-router): discovers installed skills, ranks them lexically with usage history, optional model selection, and can block edits until a required skill loads.
+- [hussi9/skill-router](https://github.com/hussi9/skill-router): discovers installed skills, ranks them lexically with usage history, optional model selection, and tiered enforcement, hard for some skills.
 - [dkpapadopoulos/auto-claude-skills](https://github.com/dkpapadopoulos/auto-claude-skills): trigger patterns plus workflow state across prompts; enforces review and verification.
 - [ClintMoody/skill-router](https://github.com/ClintMoody/skill-router): fuzzy token overlap against skill names and descriptions; stays silent when one skill clearly matches.
 
 Pick this one instead when you want:
 
-- zero dependencies: plain Node, no build step, no shell or OS-specific calls;
+- zero dependencies: plain Node, no build step, no shell commands;
 - one advisory line naming at most `maxSkills` skills, with process skills first (priority);
 - a skill never repeated within a session, even if Claude ignored it;
 - `check.cjs` to flag routes that name skills you don't have.
