@@ -106,7 +106,25 @@ Session state in the temp directory is pruned after 7 days; delete the state fol
 
 ## Similar tools
 
-[[SIMILAR_TOOLS]]
+First thing to try instead: Claude Code's own skill frontmatter (`description`, `when_to_use`, `paths`), see the [skills docs](https://code.claude.com/docs/en/skills). If that finds your skills reliably, you don't need a hook.
+
+Existing hooks that do something similar:
+
+- [diet103/claude-code-infrastructure-showcase](https://github.com/diet103/claude-code-infrastructure-showcase): the best-known one. A `UserPromptSubmit` hook reads `skill-rules.json`, with optional AI classification and skill enforcement.
+- [hussi9/skill-router](https://github.com/hussi9/skill-router): discovers installed skills, ranks them lexically with usage history, optional model selection, and can block edits until a required skill loads.
+- [dkpapadopoulos/auto-claude-skills](https://github.com/dkpapadopoulos/auto-claude-skills): trigger patterns plus workflow state across prompts; enforces review and verification.
+- [ClintMoody/skill-router](https://github.com/ClintMoody/skill-router): fuzzy token overlap against skill names and descriptions; stays silent when one skill clearly matches.
+
+Pick this one instead when you want:
+
+- zero dependencies: plain Node, no build step, no shell or OS-specific calls;
+- one advisory line naming at most `maxSkills` skills, with process skills first (priority);
+- a skill never repeated within a session, even if Claude ignored it;
+- `check.cjs` to flag routes that name skills you don't have.
+
+What it does not do: no enforcement, no ranking by usage, no model classification, and it does not read your installed skills' descriptions.
+
+Tested on Windows only. It is written for macOS and Linux too, but those are untested.
 
 ## Files
 
