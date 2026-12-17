@@ -21,8 +21,18 @@ const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // session state older than a 
 function routesFile() {
   return process.env.SKILL_PICKER_ROUTES || path.join(__dirname, 'skill-routes.json');
 }
+// Per-user folder (the uid is in the name on macOS/Linux), so another user of a shared temp dir cannot pre-create it.
+const UID = typeof process.getuid === 'function' ? process.getuid() : null;
 function stateDir() {
-  return path.join(os.tmpdir(), 'claude-skill-picker');
+  return path.join(os.tmpdir(), UID === null ? 'claude-skill-picker' : `claude-skill-picker-${UID}`);
+}
+// Creates the folder private to this user and refuses one that is a symlink or owned by someone else.
+function safeStateDir() {
+  const dir = stateDir();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = fs.lstatSync(dir);
+  if (st.isSymbolicLink() || !st.isDirectory() || (UID !== null && st.uid !== UID)) throw new Error('unsafe state folder');
+  return dir;
 }
 
 function loadConfig(file = routesFile()) {
@@ -58,21 +68,25 @@ function statePath(sessionId) {
 }
 function readState(sessionId) {
   if (!sessionId) return new Set();
-  try { return new Set(JSON.parse(fs.readFileSync(statePath(sessionId), 'utf8'))); } catch { return new Set(); }
+  try { safeStateDir(); return new Set(JSON.parse(fs.readFileSync(statePath(sessionId), 'utf8'))); } catch { return new Set(); }
 }
 function writeState(sessionId, skills) {
   if (!sessionId) return;
-  fs.mkdirSync(stateDir(), { recursive: true });
-  fs.writeFileSync(statePath(sessionId), JSON.stringify([...skills]));
-  for (const f of fs.readdirSync(stateDir())) {
-    const p = path.join(stateDir(), f);
-    if (f.endsWith('.json') && Date.now() - fs.statSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
+  const dir = safeStateDir();
+  // Write a new file and rename it into place: a planted symlink at the final name is replaced, never followed.
+  const tmp = path.join(dir, `.${process.pid}.tmp`);
+  fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
+  fs.renameSync(tmp, statePath(sessionId));
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f);
+    if (f.endsWith('.json') && Date.now() - fs.lstatSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
   }
 }
 function debug(event) {
   if (process.env.SKILL_PICKER_DEBUG !== '1') return;
-  fs.mkdirSync(stateDir(), { recursive: true });
-  fs.appendFileSync(path.join(stateDir(), 'debug.log'), JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n');
+  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(path.join(safeStateDir(), 'debug.log'), flags, 0o600);
+  try { fs.writeSync(fd, JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n'); } finally { fs.closeSync(fd); }
 }
 
 function main() {
