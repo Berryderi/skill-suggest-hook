@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { route, loadConfig, message } = require('../skill-suggest-hook.cjs');
 
 const SCRIPT = path.join(__dirname, '..', 'skill-suggest-hook.cjs');
@@ -32,11 +32,15 @@ function writeRoutes(dir, table = TABLE) {
   fs.writeFileSync(file, JSON.stringify(table));
   return file;
 }
-// Runs the real script with its own temp dir, so tests never touch real session state.
-function run(input, { routes, tmp, debug, preload } = {}) {
+// The real script gets its own temp dir, so tests never touch real session state.
+function hookEnv({ routes, tmp, debug }) {
   const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, SKILL_SUGGEST_ROUTES: routes || '' };
   delete env.SKILL_SUGGEST_DEBUG;
   if (debug) env.SKILL_SUGGEST_DEBUG = '1';
+  return env;
+}
+function run(input, { routes, tmp, debug, preload } = {}) {
+  const env = hookEnv({ routes, tmp, debug });
   const args = preload ? ['--require', preload, SCRIPT] : [SCRIPT];
   return spawnSync(process.execPath, args, { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8' });
 }
@@ -228,4 +232,79 @@ test('a temp file left by an earlier run with the same process id does not stop 
   const r = run({ session_id: 'reused', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp, preload: leftover });
   assert.match(r.stdout, /bake-bread/);
   assert.strictEqual(fs.existsSync(path.join(dir, 'reused.json')), true);
+});
+
+test('only a command name is skipped, not a path', () => {
+  assert.deepStrictEqual(names('/plugin:my-cmd sourdough starter'), []);
+  assert.deepStrictEqual(names('/sourdough'), []);
+  assert.deepStrictEqual(names('/Users/me/sourdough.txt will not open'), ['bake-bread']);
+  assert.deepStrictEqual(names('/home/me/notes has my sourdough recipe'), ['bake-bread']);
+});
+
+const BREAD = { session_id: 'bread', prompt: 'is my sourdough starter ready to bake' };
+
+test('a routes file that starts with a byte-order mark works', () => {
+  const tmp = tmpDir();
+  const routes = path.join(tmp, 'bom.json');
+  fs.writeFileSync(routes, '\uFEFF' + JSON.stringify(TABLE));
+  assert.match(run(BREAD, { routes, tmp }).stdout, /bake-bread/);
+});
+
+test('a bad route is dropped on its own and named in the debug log', () => {
+  const tmp = tmpDir();
+  const good = TABLE.routes[1];
+  const bad = [
+    null,
+    { ...good, id: 'bad-regex', patterns: ['(unclosed'] },
+    { ...good, id: 'no-skills', skills: undefined },
+    { ...good, id: 'text-skills', skills: 'bake-bread' },
+    { ...good, id: 'number-pattern', patterns: [5] },
+  ];
+  const routes = writeRoutes(tmp, { ...TABLE, routes: [...bad, good] });
+  const r = run(BREAD, { routes, tmp, debug: true });
+  assert.match(r.stdout, /bake-bread \(cooking\)/);
+  const log = fs.readFileSync(path.join(tmp, STATE_NAME, 'debug.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const dropped = log.filter((e) => e.event === 'route-dropped');
+  assert.deepStrictEqual(dropped.map((e) => e.route), [1, 2, 3, 4, 5]);
+  assert.strictEqual(dropped[1].id, 'bad-regex');
+});
+
+test('a route without a valid priority or why still suggests, as priority 2', () => {
+  const [kitchen, garden] = [TABLE.routes[1], TABLE.routes[0]];
+  const table = { ...TABLE, routes: [{ ...kitchen, priority: 'high', why: undefined }, { ...garden, priority: 1 }] };
+  const picks = route('sourdough and roses on the weekend', loadConfig(writeRoutes(tmpDir(), table)));
+  assert.deepStrictEqual(picks.map((p) => p.skill), ['water-plants', 'prune-roses', 'bake-bread']);
+  assert.strictEqual(picks[2].why, 'matched your routes file');
+});
+
+test('missing or invalid limits fall back to 4 skills and 15 characters', () => {
+  for (const limits of [{}, { maxSkills: 0, minPromptChars: -1 }, { maxSkills: '9', minPromptChars: 'x' }]) {
+    const c = loadConfig(writeRoutes(tmpDir(), { routes: TABLE.routes, ...limits }));
+    assert.strictEqual(route('a sailboat trip and some sourdough', c).length, 4, JSON.stringify(limits));
+    assert.deepStrictEqual(route('sourdough now', c), [], JSON.stringify(limits)); // 13 characters
+    assert.strictEqual(route('sourdough today', c).length, 1, JSON.stringify(limits)); // 15
+  }
+});
+
+test('a save that fails removes its temp file, and old state is still pruned', () => {
+  const tmp = tmpDir();
+  const dir = path.join(tmp, STATE_NAME);
+  fs.mkdirSync(path.join(dir, 'stuck.json'), { recursive: true }); // a folder here makes the rename fail
+  const old = path.join(dir, 'old-session.json');
+  fs.writeFileSync(old, '["x"]');
+  const eightDays = (Date.now() - 8 * 24 * 60 * 60 * 1000) / 1000;
+  fs.utimesSync(old, eightDays, eightDays);
+  const r = run({ session_id: 'stuck', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp });
+  assert.match(r.stdout, /bake-bread/);
+  assert.deepStrictEqual(fs.readdirSync(dir), ['stuck.json']);
+});
+
+test('a closed stdout still exits 0', async () => {
+  const tmp = tmpDir();
+  const child = spawn(process.execPath, [SCRIPT], { env: hookEnv({ routes: writeRoutes(tmp), tmp }) });
+  const exit = new Promise((resolve) => child.on('exit', resolve));
+  // Close the read end before the hook has any input, so its write is certain to fail.
+  await new Promise((resolve) => { child.stdout.on('close', resolve); child.stdout.destroy(); });
+  child.stdin.end(JSON.stringify({ session_id: 'closed', prompt: 'is my sourdough starter ready to bake' }));
+  assert.strictEqual(await exit, 0);
 });

@@ -51,21 +51,34 @@ function checkConfig(cfg) {
   return { errors, skills };
 }
 
+// Claude Code reads .claude/skills in the starting folder and in each parent up to the repository root.
+// Outside a repository, only the starting folder is checked.
+function projectSkillDirs(cwd) {
+  const dirs = [];
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    dirs.push(path.join(dir, '.claude', 'skills'));
+    if (fs.existsSync(path.join(dir, '.git'))) return dirs;
+    if (dir === path.dirname(dir)) return dirs.slice(0, 1);
+  }
+}
+
+const isSkill = (dir) => fs.existsSync(path.join(dir, 'SKILL.md'));
+
 // Folders where a skill called `name` may live. A plugin skill "plugin:skill" is looked up as "skill".
 function skillRoots(home = os.homedir(), cwd = process.cwd()) {
   return {
-    flat: [path.join(home, '.claude', 'skills'), path.join(cwd, '.claude', 'skills')],
+    flat: [path.join(home, '.claude', 'skills'), ...projectSkillDirs(cwd)],
     plugins: path.join(home, '.claude', 'plugins'),
   };
 }
 
 function hasSkill(name, roots, pluginIndex) {
   const bare = name.includes(':') ? name.split(':').pop() : name;
-  const inFlat = roots.flat.some((dir) => fs.existsSync(path.join(dir, bare)));
+  const inFlat = roots.flat.some((dir) => isSkill(path.join(dir, bare)));
   return inFlat || pluginIndex.has(bare);
 }
 
-// Names of every directory called <x> that sits inside a folder called "skills" under the plugins folder.
+// Names of every skill directory (one with a SKILL.md) inside a folder called "skills" under the plugins folder.
 function indexPluginSkills(pluginsDir) {
   const found = new Set();
   let visited = 0;
@@ -75,7 +88,7 @@ function indexPluginSkills(pluginsDir) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       if (!e.isDirectory() || e.name === 'node_modules' || e.name === '.git') continue;
-      if (insideSkills) found.add(e.name);
+      if (insideSkills && isSkill(path.join(dir, e.name))) found.add(e.name);
       walk(path.join(dir, e.name), e.name === 'skills', depth + 1);
     }
   };
@@ -92,7 +105,7 @@ function main() {
   const file = process.argv[2] || process.env.SKILL_SUGGEST_ROUTES || path.join(__dirname, 'skill-routes.json');
   let cfg;
   try {
-    cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+    cfg = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); // the hook accepts a byte-order mark too
   } catch (e) {
     console.error(`Cannot read ${file}: ${e.message}`);
     if (e.code === 'ENOENT') console.error('Copy skill-routes.example.json to skill-routes.json first.');

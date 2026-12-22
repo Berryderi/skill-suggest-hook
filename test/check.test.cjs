@@ -5,13 +5,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { checkConfig, missingSkills, indexPluginSkills } = require('../check.cjs');
+const { checkConfig, skillRoots, missingSkills, indexPluginSkills } = require('../check.cjs');
 
 const made = [];
 process.on('exit', () => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 function mk(prefix) { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); made.push(d); return d; }
 const CHECK = path.join(__dirname, '..', 'check.cjs');
 const EXAMPLE = path.join(__dirname, '..', 'skill-routes.example.json');
+
+function addSkill(...parts) {
+  fs.mkdirSync(path.join(...parts), { recursive: true });
+  fs.writeFileSync(path.join(...parts, 'SKILL.md'), 'x');
+}
 
 const good = () => ({
   maxSkills: 3,
@@ -55,9 +60,9 @@ test('missing or wrong fields are errors', () => {
 
 test('skills are found in flat skill folders and in plugin skill folders', () => {
   const home = mk('skill-suggest-hook-home-');
-  fs.mkdirSync(path.join(home, 'skills', 'alpha'), { recursive: true });
-  fs.mkdirSync(path.join(home, 'project', 'skills', 'beta'), { recursive: true });
-  fs.mkdirSync(path.join(home, 'plugins', 'acme', 'skills', 'gamma'), { recursive: true });
+  addSkill(home, 'skills', 'alpha');
+  addSkill(home, 'project', 'skills', 'beta');
+  addSkill(home, 'plugins', 'acme', 'skills', 'gamma');
   const roots = { flat: [path.join(home, 'skills'), path.join(home, 'project', 'skills')], plugins: path.join(home, 'plugins') };
   assert.deepStrictEqual([...indexPluginSkills(roots.plugins)], ['gamma']);
   const missing = missingSkills(new Set(['alpha', 'beta', 'acme:gamma', 'delta']), roots);
@@ -88,4 +93,32 @@ test('a missing routes file explains what to do', () => {
   const r = spawnSync(process.execPath, [CHECK, path.join(os.tmpdir(), 'no-such-routes-file.json')], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stderr, /Cannot read/);
+});
+
+test('a folder without SKILL.md is not a skill', () => {
+  const home = mk('skill-suggest-hook-home-');
+  fs.mkdirSync(path.join(home, 'skills', 'empty'), { recursive: true });
+  fs.mkdirSync(path.join(home, 'plugins', 'acme', 'skills', 'hollow'), { recursive: true });
+  const roots = { flat: [path.join(home, 'skills')], plugins: path.join(home, 'plugins') };
+  assert.deepStrictEqual(missingSkills(new Set(['empty', 'acme:hollow']), roots), ['empty', 'acme:hollow']);
+});
+
+test('project skills are found from the current folder up to the repository root, no further', () => {
+  const top = mk('skill-suggest-hook-repo-');
+  const repo = path.join(top, 'repo');
+  const cwd = path.join(repo, 'packages', 'app');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.mkdirSync(cwd, { recursive: true });
+  addSkill(repo, '.claude', 'skills', 'at-root');
+  addSkill(cwd, '.claude', 'skills', 'here');
+  addSkill(top, '.claude', 'skills', 'outside');
+  const roots = skillRoots(path.join(top, 'nobody'), cwd);
+  assert.deepStrictEqual(missingSkills(new Set(['at-root', 'here', 'outside']), roots), ['outside']);
+});
+
+test('the command accepts a routes file that starts with a byte-order mark', () => {
+  const file = path.join(mk('skill-suggest-hook-check-'), 'bom.json');
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify(good()));
+  const r = spawnSync(process.execPath, [CHECK, file], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
 });

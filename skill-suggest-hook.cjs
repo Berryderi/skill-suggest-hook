@@ -19,6 +19,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // session state older than a week is pruned
+const DEFAULT_MAX_SKILLS = 4;
+const DEFAULT_MIN_PROMPT_CHARS = 15;
+const DEFAULT_PRIORITY = 2;
+const DEFAULT_WHY = 'matched your routes file';
+const COMMAND = /^\/[\w:-]+(\s|$)/; // "/deploy x" or "/plugin:cmd", but not a path such as "/home/me/a.js"
 
 function routesFile() {
   return process.env.SKILL_SUGGEST_ROUTES || path.join(__dirname, 'skill-routes.json');
@@ -37,16 +42,42 @@ function safeStateDir() {
   return dir;
 }
 
+const isText = (x) => typeof x === 'string' && x !== '';
+
+// Throws only when the skills or patterns cannot be used. check.cjs also reports a bad priority or why;
+// here they get defaults, so such a route keeps working.
+function compileRoute(r) {
+  const ok = r &&
+    Array.isArray(r.skills) && r.skills.length > 0 && r.skills.every(isText) &&
+    Array.isArray(r.patterns) && r.patterns.length > 0 && r.patterns.every((p) => typeof p === 'string');
+  if (!ok) throw new Error('missing or wrong field');
+  return {
+    ...r,
+    priority: typeof r.priority === 'number' ? r.priority : DEFAULT_PRIORITY,
+    why: isText(r.why) ? r.why : DEFAULT_WHY,
+    regexes: r.patterns.map((p) => new RegExp(p, 'i')),
+  };
+}
+
 function loadConfig(file = routesFile()) {
-  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-  cfg.routes = cfg.routes.map((r) => ({ ...r, regexes: r.patterns.map((p) => new RegExp(p, 'i')) }));
+  // Some Windows editors start a file with a byte-order mark, which JSON.parse rejects.
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  if (!Number.isInteger(cfg.maxSkills) || cfg.maxSkills < 1) cfg.maxSkills = DEFAULT_MAX_SKILLS;
+  if (!Number.isInteger(cfg.minPromptChars) || cfg.minPromptChars < 0) cfg.minPromptChars = DEFAULT_MIN_PROMPT_CHARS;
+  // One bad route must not switch the others off.
+  cfg.routes = cfg.routes.flatMap((r, i) => {
+    try { return [compileRoute(r)]; } catch (err) {
+      debug({ event: 'route-dropped', route: i + 1, id: r && r.id, error: err.message });
+      return [];
+    }
+  });
   return cfg;
 }
 
 // Pure: prompt -> ordered list of { skill, why }. `already` holds skills suggested earlier this session.
 function route(prompt, cfg, already = new Set()) {
   const text = String(prompt || '').trim();
-  if (text.length < cfg.minPromptChars || text.startsWith('/')) return [];
+  if (text.length < cfg.minPromptChars || COMMAND.test(text)) return [];
   const picked = new Map();
   const hits = cfg.routes
     .map((r, order) => ({ r, order }))
@@ -77,8 +108,13 @@ function writeState(sessionId, skills) {
   const dir = safeStateDir();
   // Write a new file and rename it into place: a planted symlink at the final name is replaced, never followed.
   const tmp = path.join(dir, `.${crypto.randomUUID()}.tmp`);
-  fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
-  fs.renameSync(tmp, statePath(sessionId));
+  try {
+    fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(tmp, statePath(sessionId));
+  } catch (err) {
+    fs.rmSync(tmp, { force: true }); // then prune as usual
+    debug({ event: 'error', error: String((err && err.stack) || err) });
+  }
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.json') && !f.endsWith('.tmp')) continue;
     const p = path.join(dir, f);
@@ -97,6 +133,7 @@ function debug(event) {
 }
 
 function main() {
+  process.stdout.on('error', () => {}); // a reader that already closed the pipe (EPIPE) must not turn into exit 1
   let raw = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (c) => { raw += c; });
