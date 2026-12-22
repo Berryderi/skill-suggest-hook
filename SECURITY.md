@@ -15,7 +15,7 @@ Include what you did, what you expected, and what happened. Do not include real 
 
 **Writes**
 - One small JSON file per session (the skill names already suggested) in the state folder, and only there.
-  The folder is private to your user (`0700` on macOS and Linux, with your user id in its name). The hook refuses a state folder that is a symlink or owned by someone else.
+  The folder is private to your user (`0700` on macOS and Linux, with your user id in its name). The hook writes nothing to a state folder that is a symlink or owned by someone else; it still prints the suggestion.
   Files older than 7 days are removed from that folder.
 - With `SKILL_SUGGEST_DEBUG=1` only: a `debug.log` in the same folder with the session id, the matched skill names and any error text. It does not log the prompt on purpose, but an error message about malformed input can quote a few characters of what the hook received, so treat the log as private.
 - One line of text to stdout, which Claude Code adds to the context.
@@ -24,7 +24,7 @@ Include what you did, what you expected, and what happened. Do not include real 
 - No network access.
 - No shell commands and no child processes.
 - No `eval`, and no code loaded from the prompt or from the routes file. Patterns from the routes file are compiled as regular expressions only.
-- It never blocks a prompt: on any error it exits 0 with no output.
+- It never blocks a prompt: it exits 0 even on an error.
 
 ## What you should know
 

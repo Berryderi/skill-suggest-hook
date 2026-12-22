@@ -16,8 +16,11 @@ It does not replace Claude's own judgement. It adds a nudge when your own rules 
 - Matches the prompt against the patterns in your routes file (case-insensitive regexes).
 - Names up to `maxSkills` skills, lowest `priority` number first, in file order within a priority.
 - Suggests each skill at most once per session, because loaded skill text stays in the conversation and repeating it would only add noise.
+  If the hook cannot use its state folder (not writable, a symlink, or owned by another user), it writes nothing there and
+  still prints the suggestion, so it may repeat.
 - Skips prompts that start with `/` and prompts shorter than `minPromptChars`.
-- Never blocks a prompt on an error: any error exits 0 with no output (a pathological regex can still stall it until the hook timeout, see Limits).
+- Never blocks a prompt: it exits 0 even on an error (a pathological regex can still stall it until the hook timeout, see Limits).
+  An unreadable prompt or routes file prints nothing.
 
 ## Install
 

@@ -33,11 +33,12 @@ function writeRoutes(dir, table = TABLE) {
   return file;
 }
 // Runs the real script with its own temp dir, so tests never touch real session state.
-function run(input, { routes, tmp, debug } = {}) {
+function run(input, { routes, tmp, debug, preload } = {}) {
   const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, SKILL_SUGGEST_ROUTES: routes || '' };
   delete env.SKILL_SUGGEST_DEBUG;
   if (debug) env.SKILL_SUGGEST_DEBUG = '1';
-  return spawnSync(process.execPath, [SCRIPT], { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8' });
+  const args = preload ? ['--require', preload, SCRIPT] : [SCRIPT];
+  return spawnSync(process.execPath, args, { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8' });
 }
 const cfg = (() => { const d = tmpDir(); return loadConfig(writeRoutes(d)); })();
 const names = (prompt, already) => route(prompt, cfg, already).map((p) => p.skill);
@@ -177,13 +178,54 @@ test('the example routes file loads and routes invented prompts', () => {
   assert.deepStrictEqual(pick('what is the capital of a small island country'), []);
 });
 
-test('a state folder that is a symlink is refused: nothing is written through it', (t) => {
+test('a state folder that is a symlink is refused: nothing is written through it, the suggestion still prints', (t) => {
   const tmp = tmpDir();
   const elsewhere = path.join(tmp, 'elsewhere');
   fs.mkdirSync(elsewhere);
-  try { fs.symlinkSync(elsewhere, path.join(tmp, STATE_NAME), 'dir'); } catch { t.skip('cannot create symlinks here'); return; }
+  // A junction needs no special rights on Windows; other systems ignore the type.
+  try { fs.symlinkSync(elsewhere, path.join(tmp, STATE_NAME), 'junction'); } catch { t.skip('cannot create symlinks here'); return; }
   const r = run({ session_id: 'sym', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp, debug: true });
   assert.strictEqual(r.status, 0);
-  assert.strictEqual(r.stdout, '');
+  assert.match(r.stdout, /bake-bread/);
   assert.deepStrictEqual(fs.readdirSync(elsewhere), []);
+});
+
+test('a state folder that cannot be used never costs the suggestion', () => {
+  const tmp = tmpDir();
+  fs.writeFileSync(path.join(tmp, STATE_NAME), 'a file where the folder should be');
+  const input = { session_id: 'blocked', prompt: 'is my sourdough starter ready to bake' };
+  for (const debug of [false, true]) {
+    const r = run(input, { routes: writeRoutes(tmp), tmp, debug });
+    assert.strictEqual(r.status, 0);
+    assert.match(r.stdout, /bake-bread/, `debug=${debug}`);
+  }
+});
+
+// Runs code inside the hook's process before the hook, to reproduce another session's timing every time.
+function preload(tmp, code) {
+  const file = path.join(tmp, 'preload.cjs');
+  fs.writeFileSync(file, `const fs = require('node:fs'); const path = require('node:path');\n${code}`);
+  return file;
+}
+
+test('a file that vanishes during cleanup does not cost the suggestion', () => {
+  const tmp = tmpDir();
+  fs.mkdirSync(path.join(tmp, STATE_NAME));
+  fs.writeFileSync(path.join(tmp, STATE_NAME, 'ghost.tmp'), '');
+  // Listed by readdir, gone by lstat: another session renamed its temp file in between.
+  const gone = preload(tmp, `const real = fs.lstatSync;
+fs.lstatSync = (p, ...rest) => { if (String(p).endsWith('ghost.tmp')) fs.rmSync(p, { force: true }); return real(p, ...rest); };`);
+  const r = run({ session_id: 'race', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp, preload: gone });
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /bake-bread/);
+});
+
+test('a temp file left by an earlier run with the same process id does not stop the save', () => {
+  const tmp = tmpDir();
+  const dir = path.join(tmp, STATE_NAME);
+  fs.mkdirSync(dir);
+  const leftover = preload(tmp, `fs.writeFileSync(path.join(${JSON.stringify(dir)}, '.' + process.pid + '.tmp'), '');`);
+  const r = run({ session_id: 'reused', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp, preload: leftover });
+  assert.match(r.stdout, /bake-bread/);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'reused.json')), true);
 });
