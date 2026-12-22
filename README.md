@@ -36,8 +36,6 @@ Needs Node 18 or newer.
 4. Add a `UserPromptSubmit` hook to `~/.claude/settings.json` (every project) or to `.claude/settings.json` inside one project.
    If the file already has a `hooks` section, add the entry to its `UserPromptSubmit` list instead of replacing it.
 
-macOS and Linux:
-
 ```json
 {
   "hooks": {
@@ -52,21 +50,7 @@ macOS and Linux:
 }
 ```
 
-Windows (forward slashes work in the path):
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          { "type": "command", "command": "node \"C:/path/to/skill-suggest-hook/skill-suggest-hook.cjs\"", "timeout": 5 }
-        ]
-      }
-    ]
-  }
-}
-```
+On Windows, write the path with forward slashes, for example `C:/tools/skill-suggest-hook/skill-suggest-hook.cjs`.
 
 Start a new Claude Code session. Try a prompt your routes should match; with `SKILL_SUGGEST_DEBUG=1` set, each decision is logged (see below).
 
@@ -94,10 +78,8 @@ Set `SKILL_SUGGEST_DEBUG=1` in the environment that starts Claude Code. Each dec
 ## Tests
 
 ```
-node --test test/hook.test.cjs test/check.test.cjs
+node --test
 ```
-
-Pass the files, not the folder: the directory form fails on Windows with Node 25.
 
 ## Uninstall
 
@@ -123,16 +105,11 @@ Existing hooks that do something similar:
 - [dkpapadopoulos/auto-claude-skills](https://github.com/dkpapadopoulos/auto-claude-skills): trigger patterns plus workflow state across prompts; enforces review and verification.
 - [ClintMoody/skill-router](https://github.com/ClintMoody/skill-router): fuzzy token overlap against skill names and descriptions; stays silent when one skill clearly matches.
 
-Pick this one instead when you want:
+This one is the small option: one advisory line, no enforcement, no ranking by usage, no model classification, and it does
+not read your installed skills' descriptions.
 
-- zero dependencies: plain Node, no build step, no shell commands;
-- one advisory line naming at most `maxSkills` skills, with process skills first (priority);
-- a skill never repeated within a session, even if Claude ignored it;
-- `check.cjs` to flag routes that name skills you don't have.
-
-What it does not do: no enforcement, no ranking by usage, no model classification, and it does not read your installed skills' descriptions.
-
-Tested on Windows only. It is written for macOS and Linux too, but those are untested.
+Tested on Windows only, including one real run in Claude Code 2.1.356 where Claude received the line. It is written
+for macOS and Linux too, but those are untested.
 
 ## Files
 
