@@ -108,8 +108,13 @@ function writeState(sessionId, skills) {
   const dir = safeStateDir();
   // Write a new file and rename it into place: a planted symlink at the final name is replaced, never followed.
   const tmp = path.join(dir, `.${crypto.randomUUID()}.tmp`);
-  fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
-  fs.renameSync(tmp, statePath(sessionId));
+  try {
+    fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(tmp, statePath(sessionId));
+  } catch (err) {
+    fs.rmSync(tmp, { force: true }); // then prune as usual
+    debug({ event: 'error', error: String((err && err.stack) || err) });
+  }
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.json') && !f.endsWith('.tmp')) continue;
     const p = path.join(dir, f);
@@ -128,6 +133,7 @@ function debug(event) {
 }
 
 function main() {
+  process.stdout.on('error', () => {}); // a reader that already closed the pipe (EPIPE) must not turn into exit 1
   let raw = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (c) => { raw += c; });

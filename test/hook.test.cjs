@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { route, loadConfig, message } = require('../skill-suggest-hook.cjs');
 
 const SCRIPT = path.join(__dirname, '..', 'skill-suggest-hook.cjs');
@@ -32,11 +32,15 @@ function writeRoutes(dir, table = TABLE) {
   fs.writeFileSync(file, JSON.stringify(table));
   return file;
 }
-// Runs the real script with its own temp dir, so tests never touch real session state.
-function run(input, { routes, tmp, debug, preload } = {}) {
+// The real script gets its own temp dir, so tests never touch real session state.
+function hookEnv({ routes, tmp, debug }) {
   const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, SKILL_SUGGEST_ROUTES: routes || '' };
   delete env.SKILL_SUGGEST_DEBUG;
   if (debug) env.SKILL_SUGGEST_DEBUG = '1';
+  return env;
+}
+function run(input, { routes, tmp, debug, preload } = {}) {
+  const env = hookEnv({ routes, tmp, debug });
   const args = preload ? ['--require', preload, SCRIPT] : [SCRIPT];
   return spawnSync(process.execPath, args, { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8' });
 }
@@ -280,4 +284,27 @@ test('missing or invalid limits fall back to 4 skills and 15 characters', () => 
     assert.deepStrictEqual(route('sourdough now', c), [], JSON.stringify(limits)); // 13 characters
     assert.strictEqual(route('sourdough today', c).length, 1, JSON.stringify(limits)); // 15
   }
+});
+
+test('a save that fails removes its temp file, and old state is still pruned', () => {
+  const tmp = tmpDir();
+  const dir = path.join(tmp, STATE_NAME);
+  fs.mkdirSync(path.join(dir, 'stuck.json'), { recursive: true }); // a folder here makes the rename fail
+  const old = path.join(dir, 'old-session.json');
+  fs.writeFileSync(old, '["x"]');
+  const eightDays = (Date.now() - 8 * 24 * 60 * 60 * 1000) / 1000;
+  fs.utimesSync(old, eightDays, eightDays);
+  const r = run({ session_id: 'stuck', prompt: 'is my sourdough starter ready to bake' }, { routes: writeRoutes(tmp), tmp });
+  assert.match(r.stdout, /bake-bread/);
+  assert.deepStrictEqual(fs.readdirSync(dir), ['stuck.json']);
+});
+
+test('a closed stdout still exits 0', async () => {
+  const tmp = tmpDir();
+  const child = spawn(process.execPath, [SCRIPT], { env: hookEnv({ routes: writeRoutes(tmp), tmp }) });
+  const exit = new Promise((resolve) => child.on('exit', resolve));
+  // Close the read end before the hook has any input, so its write is certain to fail.
+  await new Promise((resolve) => { child.stdout.on('close', resolve); child.stdout.destroy(); });
+  child.stdin.end(JSON.stringify({ session_id: 'closed', prompt: 'is my sourdough starter ready to bake' }));
+  assert.strictEqual(await exit, 0);
 });
