@@ -18,9 +18,11 @@ It does not replace Claude's own judgement. It adds a nudge when your own rules 
 - Suggests each skill at most once per session, because loaded skill text stays in the conversation and repeating it would only add noise.
   If the hook cannot use its state folder (not writable, a symlink, or owned by another user), it writes nothing there and
   still prints the suggestion, so it may repeat.
-- Skips prompts that start with `/` and prompts shorter than `minPromptChars`.
+- Skips prompts that start with a command name (`/deploy`, `/plugin:cmd`), and prompts shorter than `minPromptChars`.
 - Never blocks a prompt: it exits 0 even on an error (a pathological regex can still stall it until the hook timeout, see Limits).
   An unreadable prompt or routes file prints nothing.
+- Drops a route whose `skills` or `patterns` cannot be used (including a regex that does not compile) and keeps the others.
+  A missing or invalid `priority`, `why`, `maxSkills` or `minPromptChars` becomes 2, "matched your routes file", 4 or 15.
 
 ## Install
 
@@ -68,6 +70,8 @@ Windows (forward slashes work in the path):
 
 Start a new Claude Code session. Try a prompt your routes should match; with `SKILL_SUGGEST_DEBUG=1` set, each decision is logged (see below).
 
+**Nothing happens?** Run `node check.cjs`: the hook stays silent about mistakes in the routes file, and `check.cjs` names them.
+
 ## Editing routes
 
 Each route has an `id`, a `priority`, a `why` (shown to Claude), a list of `skills`, and a list of `patterns`.
@@ -77,8 +81,9 @@ Each route has an `id`, a `priority`, a `why` (shown to Claude), a list of `skil
 - Patterns are JavaScript regexes, matched case-insensitively.
   **In JSON, write a word boundary as `\\b`.** A single `\b` is a JSON backspace character and silently never matches.
   `node check.cjs` catches this, and also regexes that do not compile.
-- `check.cjs` warns (it does not fail) for each skill it cannot find under `~/.claude/skills/`, the current project's
-  `.claude/skills/`, or the plugin folders under `~/.claude/plugins/`. Skills can live elsewhere, so a warning is a hint.
+- `check.cjs` warns (it does not fail) for each skill it cannot find (a folder with a `SKILL.md`) under `~/.claude/skills/`,
+  `.claude/skills/` in the current folder and its parents up to the repository root, or the plugin folders under
+  `~/.claude/plugins/`. Skills can live elsewhere, so a warning is a hint.
 - Keep patterns specific. A route that fires on most prompts teaches you to ignore the line.
 
 ## Debug

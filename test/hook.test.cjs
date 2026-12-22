@@ -229,3 +229,55 @@ test('a temp file left by an earlier run with the same process id does not stop 
   assert.match(r.stdout, /bake-bread/);
   assert.strictEqual(fs.existsSync(path.join(dir, 'reused.json')), true);
 });
+
+test('only a command name is skipped, not a path', () => {
+  assert.deepStrictEqual(names('/plugin:my-cmd sourdough starter'), []);
+  assert.deepStrictEqual(names('/sourdough'), []);
+  assert.deepStrictEqual(names('/Users/me/sourdough.txt will not open'), ['bake-bread']);
+  assert.deepStrictEqual(names('/home/me/notes has my sourdough recipe'), ['bake-bread']);
+});
+
+const BREAD = { session_id: 'bread', prompt: 'is my sourdough starter ready to bake' };
+
+test('a routes file that starts with a byte-order mark works', () => {
+  const tmp = tmpDir();
+  const routes = path.join(tmp, 'bom.json');
+  fs.writeFileSync(routes, '\uFEFF' + JSON.stringify(TABLE));
+  assert.match(run(BREAD, { routes, tmp }).stdout, /bake-bread/);
+});
+
+test('a bad route is dropped on its own and named in the debug log', () => {
+  const tmp = tmpDir();
+  const good = TABLE.routes[1];
+  const bad = [
+    null,
+    { ...good, id: 'bad-regex', patterns: ['(unclosed'] },
+    { ...good, id: 'no-skills', skills: undefined },
+    { ...good, id: 'text-skills', skills: 'bake-bread' },
+    { ...good, id: 'number-pattern', patterns: [5] },
+  ];
+  const routes = writeRoutes(tmp, { ...TABLE, routes: [...bad, good] });
+  const r = run(BREAD, { routes, tmp, debug: true });
+  assert.match(r.stdout, /bake-bread \(cooking\)/);
+  const log = fs.readFileSync(path.join(tmp, STATE_NAME, 'debug.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const dropped = log.filter((e) => e.event === 'route-dropped');
+  assert.deepStrictEqual(dropped.map((e) => e.route), [1, 2, 3, 4, 5]);
+  assert.strictEqual(dropped[1].id, 'bad-regex');
+});
+
+test('a route without a valid priority or why still suggests, as priority 2', () => {
+  const [kitchen, garden] = [TABLE.routes[1], TABLE.routes[0]];
+  const table = { ...TABLE, routes: [{ ...kitchen, priority: 'high', why: undefined }, { ...garden, priority: 1 }] };
+  const picks = route('sourdough and roses on the weekend', loadConfig(writeRoutes(tmpDir(), table)));
+  assert.deepStrictEqual(picks.map((p) => p.skill), ['water-plants', 'prune-roses', 'bake-bread']);
+  assert.strictEqual(picks[2].why, 'matched your routes file');
+});
+
+test('missing or invalid limits fall back to 4 skills and 15 characters', () => {
+  for (const limits of [{}, { maxSkills: 0, minPromptChars: -1 }, { maxSkills: '9', minPromptChars: 'x' }]) {
+    const c = loadConfig(writeRoutes(tmpDir(), { routes: TABLE.routes, ...limits }));
+    assert.strictEqual(route('a sailboat trip and some sourdough', c).length, 4, JSON.stringify(limits));
+    assert.deepStrictEqual(route('sourdough now', c), [], JSON.stringify(limits)); // 13 characters
+    assert.strictEqual(route('sourdough today', c).length, 1, JSON.stringify(limits)); // 15
+  }
+});

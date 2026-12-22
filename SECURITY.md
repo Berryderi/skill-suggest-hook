@@ -29,4 +29,4 @@ Include what you did, what you expected, and what happened. Do not include real 
 ## What you should know
 
 - The routes file is trusted input. Anyone who can edit it can change which skill names are suggested and can write a slow regex. Keep it in a place only you can write to.
-- `check.cjs` reads your routes file and looks for skill folders under your home directory and the current project. It prints names to the terminal and changes nothing.
+- `check.cjs` reads your routes file and looks for skill folders under your home directory and the current project (up to the repository root). It prints names to the terminal and changes nothing.
