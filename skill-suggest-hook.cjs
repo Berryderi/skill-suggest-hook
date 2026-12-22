@@ -6,12 +6,14 @@
 // Behaviour: reads the hook JSON on stdin, matches the prompt against the routes file, and prints
 // hookSpecificOutput.additionalContext naming up to `maxSkills` skills (priority 1 first).
 // Each skill is suggested at most once per session: loaded skill text stays in the conversation,
-// so repeating the suggestion would only add noise. Never blocks a prompt: any error exits 0 silently.
+// so repeating the suggestion would only add noise. Never blocks a prompt: it always exits 0. If the session
+// state cannot be read or saved, the suggestion is still printed (and may repeat).
 //
 // Routes file: skill-routes.json next to this script, or the path in SKILL_SUGGEST_ROUTES.
 // Debug: set SKILL_SUGGEST_DEBUG=1 to append JSON lines to <tmp>/skill-suggest-hook/debug.log.
 // Disable: remove the UserPromptSubmit entry that points here from your Claude Code settings.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -74,19 +76,24 @@ function writeState(sessionId, skills) {
   if (!sessionId) return;
   const dir = safeStateDir();
   // Write a new file and rename it into place: a planted symlink at the final name is replaced, never followed.
-  const tmp = path.join(dir, `.${process.pid}.tmp`);
+  const tmp = path.join(dir, `.${crypto.randomUUID()}.tmp`);
   fs.writeFileSync(tmp, JSON.stringify([...skills]), { flag: 'wx', mode: 0o600 });
   fs.renameSync(tmp, statePath(sessionId));
   for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.json') && !f.endsWith('.tmp')) continue;
     const p = path.join(dir, f);
-    if ((f.endsWith('.json') || f.endsWith('.tmp')) && Date.now() - fs.lstatSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
+    try {
+      if (Date.now() - fs.lstatSync(p).mtimeMs > STATE_MAX_AGE_MS) fs.rmSync(p, { force: true });
+    } catch { /* another session renamed or removed it, or holds it open: a later run tries again */ }
   }
 }
 function debug(event) {
   if (process.env.SKILL_SUGGEST_DEBUG !== '1') return;
   const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
-  const fd = fs.openSync(path.join(safeStateDir(), 'debug.log'), flags, 0o600);
-  try { fs.writeSync(fd, JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n'); } finally { fs.closeSync(fd); }
+  try {
+    const fd = fs.openSync(path.join(safeStateDir(), 'debug.log'), flags, 0o600);
+    try { fs.writeSync(fd, JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n'); } finally { fs.closeSync(fd); }
+  } catch { /* logging never gets in the way of the suggestion */ }
 }
 
 function main() {
@@ -100,11 +107,12 @@ function main() {
       const picks = route(input.prompt, loadConfig(), already);
       debug({ event: 'routed', session: input.session_id, picks: picks.map((p) => p.skill) });
       if (!picks.length) return;
+      // Print before saving: a state error must cost at most a repeat, never the suggestion.
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: message(picks) } }));
       picks.forEach((p) => already.add(p.skill));
       writeState(input.session_id, already);
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: message(picks) } }));
     } catch (err) {
-      try { debug({ event: 'error', error: String((err && err.stack) || err) }); } catch { /* never block the prompt */ }
+      debug({ event: 'error', error: String((err && err.stack) || err) });
     }
   });
 }
